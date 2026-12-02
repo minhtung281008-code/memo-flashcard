@@ -28,7 +28,7 @@ Tạo production build bằng `npm run build`, sau đó chạy `npm start` để
 - Lưu kết quả quiz, xem lịch sử và luyện tập lại các thẻ trả lời sai.
 - Có sẵn bộ thẻ tiếng Anh mẫu khi mở ứng dụng lần đầu.
 - Hỏi trợ lý Gemini theo ngữ cảnh bộ thẻ, hoặc tạo từ vựng theo chủ đề/ngôn ngữ/trình độ; chỉnh sửa bản nháp trước khi lưu.
-- Tạo bản nháp cục bộ từ nội dung theo định dạng `Câu hỏi: Đáp án`.
+- AI đề xuất câu hỏi, đáp án và lời giải từ nội dung bài học bất kỳ; cho phép kiểm tra, chỉnh sửa và xóa thẻ trước khi lưu vào bộ thẻ.
 
 Chạy kiểm thử backend bằng `npm test`.
 

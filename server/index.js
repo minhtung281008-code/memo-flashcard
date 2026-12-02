@@ -1,9 +1,11 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app.js";
 import { createGeminiService } from "./gemini.js";
+
+dotenv.config({ override: true });
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const builtFrontend = path.resolve(here, "../dist");

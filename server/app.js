@@ -4,6 +4,7 @@ import path from "node:path";
 
 const MAX_BODY_BYTES = "256kb";
 const MAX_MESSAGE_LENGTH = 1200;
+const MAX_LESSON_LENGTH = 8000;
 const MAX_HISTORY_LENGTH = 10;
 const MAX_DECK_CARDS = 80;
 const MAX_GENERATED_CARDS = 10;
@@ -61,7 +62,7 @@ function normalizeGeneratedCards(cards) {
   const normalized = cards.map((card) => ({
     question: text(card?.question, 220),
     answer: text(card?.answer, 300),
-    explanation: text(card?.explanation, 500),
+    explanation: text(card?.explanation, 600),
   }));
   if (normalized.some((card) => !card.question || !card.answer)) {
     throw requestError(502, "Gemini trả về thẻ thiếu câu hỏi hoặc đáp án. Hãy thử lại.");
@@ -76,6 +77,20 @@ function errorResponse(res, error) {
   if ((error instanceof SyntaxError && error.status === 400) || error.type === "entity.parse.failed") {
     return res.status(400).json({ error: "Dữ liệu gửi lên không hợp lệ." });
   }
+  if (error.rawResponse || error.body) {
+    console.error("[ai] provider error:", error.statusCode || error.status || error.name || "Error");
+    const status = error.statusCode || error.status;
+    if (status === 401 || status === 403) {
+      return res.status(502).json({ error: "API key Gemini không hợp lệ hoặc chưa được cấp quyền. Hãy kiểm tra file .env." });
+    }
+    if (status === 429) {
+      return res.status(429).json({ error: "Đã chạm giới hạn yêu cầu Gemini. Hãy đợi một lát rồi thử lại." });
+    }
+    if (status === 503) {
+      return res.status(503).json({ error: "Model Gemini đang quá tải tạm thời. Hãy thử lại sau vài giây." });
+    }
+    return res.status(502).json({ error: "Không thể kết nối Gemini lúc này. Hãy thử lại sau." });
+  }
   if (error.statusCode) {
     return res.status(error.statusCode).json({ error: error.message });
   }
@@ -83,7 +98,7 @@ function errorResponse(res, error) {
   return res.status(502).json({ error: "Không thể kết nối Gemini lúc này. Hãy thử lại sau." });
 }
 
-export function createApp({ answerTutor, suggestVocabulary, staticDirectory } = {}) {
+export function createApp({ answerTutor, suggestVocabulary, generateLessonCards, staticDirectory } = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: MAX_BODY_BYTES }));
@@ -137,6 +152,29 @@ export function createApp({ answerTutor, suggestVocabulary, staticDirectory } = 
       if (!language) throw requestError(400, "Chọn ngôn ngữ cần học.");
       const deck = req.body.deck ? normalizeDeck(req.body.deck) : { name: "", subject: "", cards: [] };
       const cards = normalizeGeneratedCards(await suggestVocabulary({ topic, level, language, deck }));
+      return res.json({ cards });
+    } catch (error) {
+      return errorResponse(res, error);
+    }
+  });
+
+  app.post("/api/ai/lesson-cards", async (req, res) => {
+    try {
+      if (typeof generateLessonCards !== "function") {
+        throw requestError(503, "Trợ lý AI chưa được cấu hình.");
+      }
+      const lesson = text(req.body?.lesson, MAX_LESSON_LENGTH);
+      if (!lesson) throw requestError(400, "Nhập nội dung bài học trước khi tạo thẻ.");
+      if (req.body.lesson.length > MAX_LESSON_LENGTH) {
+        throw requestError(400, "Nội dung bài học quá dài. Hãy giới hạn trong 8.000 ký tự.");
+      }
+      const rawCount = req.body?.count ?? 5;
+      const count = Number(rawCount);
+      if (!Number.isInteger(count) || count < 1 || count > MAX_GENERATED_CARDS) {
+        throw requestError(400, "Số lượng thẻ đề xuất phải từ 1 đến 10.");
+      }
+      const deck = req.body.deck ? normalizeDeck(req.body.deck) : { name: "", subject: "", cards: [] };
+      const cards = normalizeGeneratedCards(await generateLessonCards({ lesson, count, deck }));
       return res.json({ cards });
     } catch (error) {
       return errorResponse(res, error);

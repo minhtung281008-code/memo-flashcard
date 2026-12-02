@@ -40,14 +40,13 @@ async function postJson(url, payload) {
   return result;
 }
 
-export default function AssistantModal({ deck, onClose, onAddCards }) {
+export default function AssistantModal({ deck, initialQuestion = "", onClose, onAddCards }) {
   const [mode, setMode] = useState("chat");
   const [messages, setMessages] = useState([]);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(initialQuestion);
   const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState("");
   const [topic, setTopic] = useState(deck.name || deck.subject || "");
-  const [language, setLanguage] = useState("English");
   const [level, setLevel] = useState("beginner");
   const [drafts, setDrafts] = useState([]);
   const [vocabularyBusy, setVocabularyBusy] = useState(false);
@@ -96,7 +95,7 @@ export default function AssistantModal({ deck, onClose, onAddCards }) {
     try {
       const result = await postJson("/api/ai/vocabulary", {
         topic: topic.trim(),
-        language,
+        language: "English",
         level,
         deck: requestDeckContext(deck),
       });
@@ -123,70 +122,126 @@ export default function AssistantModal({ deck, onClose, onAddCards }) {
   const validDrafts = drafts.filter((card) => card.question.trim() && card.answer.trim());
 
   return (
-    <div className="modal-backdrop assistant-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="modal-card assistant-modal" role="dialog" aria-modal="true" aria-labelledby="assistant-title">
-        <div className="modal-header">
-          <div>
-            <div className="eyebrow">TRỢ LÝ HỌC TẬP GEMINI</div>
-            <h2 id="assistant-title">Cùng học với AI</h2>
+    <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section className="modal-sheet wide" role="dialog" aria-modal="true" aria-labelledby="assistant-title">
+        <div className="modal-head">
+          <div className="modal-head-left">
+            <span className="modal-head-icon"><Sparkles size={18} /></span>
+            <div>
+              <h3 id="assistant-title">Trợ lý Gia sư AI</h3>
+              <span style={{ fontSize: 12, color: "var(--on-surface-variant)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <BookOpen size={13} /> {deck.name} · {deck.cards.length} từ
+              </span>
+            </div>
           </div>
-          <button className="icon-button" onClick={onClose} aria-label="Đóng trợ lý"><X size={18} /></button>
+          <button className="icon-btn-round" onClick={onClose} aria-label="Đóng trợ lý"><X size={18} /></button>
         </div>
-        <div className="assistant-deck-context"><BookOpen size={15} /><span>{deck.name}</span><small>{deck.cards.length} thẻ làm ngữ cảnh</small></div>
-        <div className="assistant-tabs" role="tablist" aria-label="Chế độ trợ lý">
-          <button role="tab" aria-selected={mode === "chat"} className={mode === "chat" ? "active" : ""} onClick={() => setMode("chat")}><MessageCircle size={15} /> Hỏi trợ lý</button>
-          <button role="tab" aria-selected={mode === "vocabulary"} className={mode === "vocabulary" ? "active" : ""} onClick={() => setMode("vocabulary")}><Sparkles size={15} /> Gợi ý từ vựng</button>
+
+        <div className="mode-switch-bar" role="tablist" aria-label="Chế độ trợ lý">
+          <button role="tab" aria-selected={mode === "chat"} className={`mode-switch-btn ${mode === "chat" ? "active" : ""}`} onClick={() => setMode("chat")}>
+            <MessageCircle size={15} /> Hỏi gia sư
+          </button>
+          <button role="tab" aria-selected={mode === "vocabulary"} className={`mode-switch-btn ${mode === "vocabulary" ? "active" : ""}`} onClick={() => setMode("vocabulary")}>
+            <Sparkles size={15} /> Gợi ý từ vựng
+          </button>
         </div>
 
         {mode === "chat" ? (
-          <div className="assistant-chat">
-            <div className="assistant-conversation" ref={conversationRef} aria-live="polite">
-              {!messages.length && <div className="assistant-welcome"><span><Sparkles size={18} /></span><strong>Hôm nay bạn muốn học gì?</strong><small>Hỏi về một từ, nhờ giải thích thẻ, hoặc yêu cầu ví dụ. Trợ lý sẽ tham khảo bộ thẻ này.</small></div>}
+          <div className="tutor-panel" style={{ border: 0, padding: 0, boxShadow: "none" }}>
+            <div className="tutor-messages" ref={conversationRef} aria-live="polite">
+              {!messages.length && (
+                <div className="tutor-empty">
+                  <span className="tutor-empty-icon"><Sparkles size={20} /></span>
+                  <strong>Hôm nay bạn muốn học từ nào?</strong>
+                  <p>Hỏi cách phân biệt từ, cách phát âm hoặc nhờ AI đặt thêm ví dụ từ bộ thẻ này.</p>
+                </div>
+              )}
               {messages.map((item, index) => (
-                <div className={`assistant-message ${item.role}`} key={`${item.role}-${index}`}>
-                  <span>{item.role === "user" ? "Bạn" : "Gia sư AI"}</span>
-                  <p>{item.content}</p>
+                <div className={`chat-bubble ${item.role}`} key={`${item.role}-${index}`}>
+                  <span className="chat-bubble-role">{item.role === "user" ? "Bạn" : "Gia sư AI"}</span>
+                  {item.content}
                 </div>
               ))}
-              {chatBusy && <div className="assistant-message assistant"><span>Gia sư AI</span><p className="assistant-pending"><LoaderCircle size={14} /> Đang nghĩ câu trả lời...</p></div>}
+              {chatBusy && (
+                <div className="chat-bubble assistant">
+                  <span className="chat-bubble-role">Gia sư AI</span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <LoaderCircle size={14} className="spinning" /> Đang suy nghĩ...
+                  </span>
+                </div>
+              )}
             </div>
-            {chatError && <p className="assistant-error" role="alert">{chatError}</p>}
-            <form className="assistant-chat-form" onSubmit={sendMessage}>
-              <textarea value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Nhập câu hỏi của bạn..." rows="2" maxLength={1200} aria-label="Câu hỏi cho trợ lý" />
-              <button className="button button-dark" type="submit" disabled={!message.trim() || chatBusy} aria-label="Gửi câu hỏi">{chatBusy ? <LoaderCircle size={15} className="spinning" /> : <Send size={15} />}</button>
+            {chatError && <p className="form-error" role="alert">{chatError}</p>}
+            <form className="chat-input-row" onSubmit={sendMessage}>
+              <textarea
+                className="field-textarea"
+                value={message}
+                onChange={(event) => setMessage(event.target.value)}
+                placeholder="Nhập câu hỏi về từ vựng tiếng Anh..."
+                rows="2"
+                maxLength={1200}
+                aria-label="Câu hỏi cho trợ lý"
+              />
+              <button className="chat-send-btn" type="submit" disabled={!message.trim() || chatBusy} aria-label="Gửi câu hỏi">
+                {chatBusy ? <LoaderCircle size={18} className="spinning" /> : <Send size={18} />}
+              </button>
             </form>
-            <small className="assistant-privacy">Nội dung gửi tới Gemini để tạo câu trả lời; hội thoại không được lưu trong ứng dụng.</small>
           </div>
         ) : (
-          <form className="assistant-vocabulary" onSubmit={generateVocabulary}>
-            <p className="assistant-mode-help">Tạo 5 từ hoặc cụm từ phù hợp chủ đề, trình độ và bộ thẻ hiện tại. Bạn có thể sửa trước khi lưu.</p>
-            <label>Chủ đề<input value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="Ví dụ: du lịch, công nghệ, môi trường" maxLength={160} /></label>
-            <div className="assistant-select-row">
-              <label>Ngôn ngữ<select value={language} onChange={(event) => setLanguage(event.target.value)}><option>English</option><option>Japanese</option><option>Korean</option><option>French</option><option>Chinese</option></select></label>
-              <label>Trình độ<select value={level} onChange={(event) => setLevel(event.target.value)}><option value="beginner">Cơ bản</option><option value="intermediate">Trung cấp</option><option value="advanced">Nâng cao</option></select></label>
+          <form onSubmit={generateVocabulary} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <div className="field-grid-2">
+              <label className="field-group">
+                <span className="field-label">Chủ đề tiếng Anh</span>
+                <input className="field-input" value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="Ví dụ: Travel, Job interview" maxLength={160} />
+              </label>
+              <label className="field-group">
+                <span className="field-label">Trình độ</span>
+                <select className="field-select" value={level} onChange={(event) => setLevel(event.target.value)}>
+                  <option value="beginner">Cơ bản</option>
+                  <option value="intermediate">Trung cấp</option>
+                  <option value="advanced">Nâng cao</option>
+                </select>
+              </label>
             </div>
-            <button className="button button-soft assistant-generate-button" type="submit" disabled={!topic.trim() || vocabularyBusy}>
-              {vocabularyBusy ? <LoaderCircle size={15} className="spinning" /> : <Sparkles size={15} />}
-              {vocabularyBusy ? "Đang tạo từ vựng..." : "Tạo gợi ý từ vựng"}
+            <button className="primary-gradient-btn" type="submit" disabled={!topic.trim() || vocabularyBusy}>
+              {vocabularyBusy ? <LoaderCircle size={18} className="spinning" /> : <Sparkles size={18} />}
+              {vocabularyBusy ? "Đang tạo 5 từ vựng..." : "Tạo 5 từ vựng tiếng Anh"}
             </button>
-            {vocabularyError && <p className="assistant-error" role="alert">{vocabularyError}</p>}
-            {drafts.length > 0 && <div className="assistant-drafts">
-              <div className="drafts-heading"><strong>{drafts.length} thẻ nháp</strong><small>Kiểm tra nghĩa và ví dụ trước khi thêm.</small></div>
-              <div className="assistant-draft-list">{drafts.map((card, index) => (
-                <div className="assistant-draft-card" key={card.id}>
-                  <span className="preview-number">{String(index + 1).padStart(2, "0")}</span>
-                  <div className="assistant-draft-fields">
-                    <input aria-label={`Từ vựng ${index + 1}`} value={card.question} onChange={(event) => updateDraft(card.id, "question", event.target.value)} maxLength={220} />
-                    <input aria-label={`Nghĩa ${index + 1}`} value={card.answer} onChange={(event) => updateDraft(card.id, "answer", event.target.value)} maxLength={300} />
-                    <textarea aria-label={`Ví dụ ${index + 1}`} value={card.explanation} onChange={(event) => updateDraft(card.id, "explanation", event.target.value)} rows="2" maxLength={500} />
+            {vocabularyError && <p className="form-error" role="alert">{vocabularyError}</p>}
+            {drafts.length > 0 && (
+              <div className="editor-cards-list">
+                {drafts.map((card, index) => (
+                  <div className="editor-card-box" key={card.id}>
+                    <div className="ai-draft-head">
+                      <span className="ai-draft-num">Từ {String(index + 1).padStart(2, "0")}</span>
+                      <button type="button" className="draft-icon-btn danger" onClick={() => setDrafts((current) => current.filter((item) => item.id !== card.id))} aria-label={`Xóa từ ${index + 1}`}>
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                    <div className="field-grid-2">
+                      <input className="field-input" value={card.question} onChange={(event) => updateDraft(card.id, "question", event.target.value)} placeholder="Từ tiếng Anh" maxLength={220} />
+                      <input className="field-input" value={card.answer} onChange={(event) => updateDraft(card.id, "answer", event.target.value)} placeholder="Nghĩa tiếng Việt" maxLength={300} />
+                    </div>
+                    <textarea className="field-textarea" value={card.explanation} onChange={(event) => updateDraft(card.id, "explanation", event.target.value)} placeholder="Phiên âm & ví dụ" rows="2" maxLength={500} />
                   </div>
-                  <button type="button" className="icon-button tiny danger-icon" onClick={() => setDrafts((current) => current.filter((item) => item.id !== card.id))} aria-label={`Xóa gợi ý ${index + 1}`}><Trash2 size={14} /></button>
-                </div>
-              ))}</div>
-            </div>}
-            <div className="modal-actions assistant-actions">
-              <button type="button" className="button button-ghost" onClick={onClose}>Đóng</button>
-              <button type="button" className="button button-dark" disabled={!validDrafts.length} onClick={() => onAddCards(validDrafts.map(({ id, ...card }) => ({ ...card, question: card.question.trim(), answer: card.answer.trim(), explanation: card.explanation.trim() })))}>Duyệt & thêm vào bộ thẻ <ArrowRight size={15} /></button>
+                ))}
+              </div>
+            )}
+            <div className="modal-footer">
+              <button type="button" className="btn-ghost" onClick={onClose}>Đóng</button>
+              <button
+                type="button"
+                className="btn-primary-sm"
+                disabled={!validDrafts.length}
+                onClick={() => onAddCards(validDrafts.map(({ id, ...card }) => ({
+                  id: crypto.randomUUID(),
+                  question: card.question.trim(),
+                  answer: card.answer.trim(),
+                  explanation: card.explanation.trim(),
+                })))}
+              >
+                Lưu {validDrafts.length} từ vào bộ thẻ <ArrowRight size={15} />
+              </button>
             </div>
           </form>
         )}

@@ -139,3 +139,63 @@ test("provider failures return a safe, actionable error", async (t) => {
   assert.match(body.error, /Gemini/);
   assert.doesNotMatch(body.error, /private provider details/);
 });
+
+test("lesson-cards endpoint requires lesson content", async (t) => {
+  const baseUrl = await startServer(t, createApp({
+    generateLessonCards: async () => [{ question: "Q", answer: "A", explanation: "E" }],
+  }));
+
+  const response = await fetch(`${baseUrl}/api/ai/lesson-cards`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ lesson: "   " }),
+  });
+
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "Nhập nội dung bài học trước khi tạo thẻ.");
+});
+
+test("lesson-cards endpoint validates card count", async (t) => {
+  const baseUrl = await startServer(t, createApp({
+    generateLessonCards: async () => [{ question: "Q", answer: "A", explanation: "E" }],
+  }));
+
+  const response = await fetch(`${baseUrl}/api/ai/lesson-cards`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ lesson: "Quang hợp tạo chất hữu cơ.", count: 25 }),
+  });
+
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Số lượng thẻ/i);
+});
+
+test("lesson-cards endpoint returns editable questions, answers, and explanations", async (t) => {
+  let received;
+  const cards = [
+    {
+      question: "Quang hợp diễn ra ở bào quan nào?",
+      answer: "Lục lạp",
+      explanation: "Lục lạp chứa diệp lục giúp hấp thụ ánh sáng mặt trời để tổng hợp chất hữu cơ.",
+    },
+  ];
+  const baseUrl = await startServer(t, createApp({
+    generateLessonCards: async (request) => { received = request; return cards; },
+  }));
+
+  const response = await fetch(`${baseUrl}/api/ai/lesson-cards`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      lesson: "Quang hợp diễn ra tại lục lạp của tế bào thực vật.",
+      count: 4,
+      deck: { name: "Sinh học 10", subject: "Sinh học", cards: [] },
+    }),
+  });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { cards });
+  assert.equal(received.lesson, "Quang hợp diễn ra tại lục lạp của tế bào thực vật.");
+  assert.equal(received.count, 4);
+  assert.equal(received.deck.name, "Sinh học 10");
+});

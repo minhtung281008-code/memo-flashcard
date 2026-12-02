@@ -87,3 +87,60 @@ test("Gemini service reports missing API configuration instead of faking a resul
     (error) => error.statusCode === 503 && /GEMINI_API_KEY/.test(error.message),
   );
 });
+
+test("lesson card requests ask Gemini for structured English vocabulary cards", async () => {
+  let request;
+  const service = createGeminiService({
+    apiKey: "test-key",
+    model: "test-model",
+    client: {
+      interactions: {
+        create: async (payload) => {
+          request = payload;
+          return {
+            output_text: JSON.stringify({
+              cards: [
+                {
+                  question: "punctual",
+                  answer: "Đúng giờ",
+                  explanation: "/ˈpʌŋk.tʃu.əl/ (adj). Ví dụ: She is always punctual. (Cô ấy luôn đúng giờ.)",
+                },
+              ],
+            }),
+          };
+        },
+      },
+    },
+  });
+
+  const cards = await service.generateLessonCards({
+    lesson: "Being punctual and reliable helps you earn trust from your colleagues.",
+    count: 3,
+    deck: { name: "Tiếng Anh công sở", subject: "Ngoại ngữ", cards: [{ question: "reliable" }] },
+  });
+
+  assert.equal(request.store, false);
+  assert.equal(request.response_format.mime_type, "application/json");
+  assert.match(request.system_instruction, /từ vựng tiếng Anh/i);
+  assert.match(request.input, /punctual/);
+  assert.match(request.input, /reliable/);
+  assert.deepEqual(cards, [
+    {
+      question: "punctual",
+      answer: "Đúng giờ",
+      explanation: "/ˈpʌŋk.tʃu.əl/ (adj). Ví dụ: She is always punctual. (Cô ấy luôn đúng giờ.)",
+    },
+  ]);
+});
+
+test("lesson card service rejects malformed model output", async () => {
+  const service = createGeminiService({
+    apiKey: "test-key",
+    client: { interactions: { create: async () => ({ output_text: "not JSON" }) } },
+  });
+
+  await assert.rejects(
+    service.generateLessonCards({ lesson: "Nội dung bài học mẫu.", count: 3, deck: { cards: [] } }),
+    /invalid format/,
+  );
+});
